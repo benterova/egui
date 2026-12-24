@@ -615,3 +615,26 @@ impl core::fmt::Display for Error {
 
 /// Short for `Result<T, eframe::Error>`.
 pub type Result<T = (), E = Error> = core::result::Result<T, E>;
+
+static SELF_PACED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Tells that frames come at the pace of something else than the screen, such as a playing video.
+///
+/// They are then drawn without waiting for the compositor to ask for the next one. On a slow device the wait makes a
+/// frame miss every second refresh. Turn it off while the window is not seen. Frames of an interface that animates
+/// still wait, and so do frames less than 8 milliseconds after the last.
+pub fn set_self_paced(on: bool) {
+    SELF_PACED.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether the frame being shown need not wait.
+#[cfg(all(not(target_arch = "wasm32"), feature = "glow"))]
+pub(crate) fn self_paced_frame() -> bool {
+    use std::time::{Duration, Instant};
+    thread_local!(static LAST: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) });
+    let now = Instant::now();
+    let soon = LAST
+        .replace(Some(now))
+        .is_some_and(|last| now.duration_since(last) < Duration::from_millis(8));
+    SELF_PACED.load(std::sync::atomic::Ordering::Relaxed) && !soon
+}

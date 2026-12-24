@@ -774,6 +774,11 @@ impl GlowWinitRunning<'_> {
         } = full_output;
         pending_deltas.append(textures_delta);
 
+        // The interface moves by itself: the next frame is wanted right away.
+        let animating = viewport_output
+            .get(&viewport_id)
+            .is_some_and(|output| output.repaint_delay.is_zero());
+
         glutin.remove_viewports_not_in(&viewport_output);
 
         let GlutinWindowContext {
@@ -866,7 +871,10 @@ impl GlowWinitRunning<'_> {
 
                 // On Wayland this makes winit wait for the compositor's frame callback before
                 // the next `RedrawRequested`, so we don't block in a vsync swap while hidden:
-                window.pre_present_notify();
+                // A video brings its own pace and need not wait: see `set_self_paced`.
+                if animating || !crate::self_paced_frame() {
+                    window.pre_present_notify();
+                }
                 gl_surface.swap_buffers(context)?;
                 frame_timer.resume();
             }
